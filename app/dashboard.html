@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Release Health Control Center</title>
+  <style>
+    /* ------------------------------------------------------------------
+       Design tokens (same palette family as the presentation deck)
+       ------------------------------------------------------------------ */
+    :root {
+      --bg: #0a1020;
+      --card: #111a2e;
+      --card-2: #16213a;
+      --inset: #0c1426;
+      --line: #24324f;
+      --text: #e8eefc;
+      --muted: #8d9cbb;
+      --blue: #3b82f6;
+      --sky: #38bdf8;
+      --teal: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --purple: #a78bfa;
+      --radius: 14px;
+      --shadow: 0 10px 30px rgba(0, 0, 0, .35);
+      --mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { color-scheme: dark; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background:
+        radial-gradient(900px 420px at 15% -10%, rgba(59,130,246,.18), transparent 60%),
+        radial-gradient(800px 380px at 95% 0%, rgba(16,185,129,.12), transparent 60%),
+        var(--bg);
+      background-attachment: fixed;
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+    .wrap { max-width: 1280px; margin: 0 auto; padding: 22px 20px 60px; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+
+    /* ---------------------------------------------------------------- header */
+    header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 22px; }
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .logo {
+      width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center;
+      background: linear-gradient(135deg, var(--blue), var(--teal)); box-shadow: 0 6px 18px rgba(59,130,246,.35);
+    }
+    .logo svg { width: 24px; height: 24px; }
+    h1 { font-size: 1.35rem; letter-spacing: -.01em; }
+    .subtitle { color: var(--muted); font-size: .85rem; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px;
+      background: var(--card); border: 1px solid var(--line); font-size: .78rem; font-weight: 600; white-space: nowrap;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .chip.ok .dot { background: var(--teal); box-shadow: 0 0 0 0 rgba(16,185,129,.6); animation: pulse 1.8s infinite; }
+    .chip.bad .dot { background: var(--red); }
+    .chip.warn .dot { background: var(--amber); }
+    @keyframes pulse { 70% { box-shadow: 0 0 0 7px rgba(16,185,129,0); } 100% { box-shadow: 0 0 0 0 rgba(16,185,129,0); } }
+
+    /* ---------------------------------------------------------------- generic card */
+    .card { background: linear-gradient(180deg, var(--card-2), var(--card)); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+    .section-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+    .section-title h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); font-weight: 700; }
+    .pad { padding: 18px; }
+
+    /* ---------------------------------------------------------------- scenarios */
+    .scenarios { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+    .scn {
+      text-align: left; padding: 14px; border-radius: 12px; background: var(--inset); border: 1px solid var(--line);
+      display: flex; flex-direction: column; gap: 8px; transition: transform .15s, border-color .15s, box-shadow .15s; position: relative;
+    }
+    .scn:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--accent, var(--sky)); box-shadow: 0 8px 22px rgba(0,0,0,.35); }
+    .scn:disabled { opacity: .55; cursor: not-allowed; }
+    .scn.running { border-color: var(--accent, var(--sky)); }
+    .scn-top { display: flex; align-items: center; justify-content: space-between; }
+    .scn-num { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-weight: 800; font-size: .8rem; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+    .scn h3 { font-size: .92rem; line-height: 1.25; }
+    .scn p { font-size: .76rem; color: var(--muted); flex: 1; }
+    .scn-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+    .expect { font-size: .68rem; font-weight: 700; letter-spacing: .03em; padding: 3px 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+    .verdict { font-size: .72rem; font-weight: 700; }
+    .verdict.pass { color: var(--teal); }
+    .verdict.fail { color: var(--red); }
+    .spinner { width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent, var(--sky)); border-radius: 50%; animation: spin .8s linear infinite; display: none; }
+    .scn.running .spinner { display: block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .manual { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+    .manual label.cap { font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; margin-right: 8px; }
+    .seg { display: inline-flex; flex-wrap: wrap; background: var(--inset); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; }
+    .seg button { background: transparent; border: 0; padding: 6px 11px; border-radius: 7px; font-size: .78rem; font-weight: 600; color: var(--muted); }
+    .seg button:hover:not(:disabled) { color: var(--text); }
+    .seg button.active { background: var(--blue); color: #fff; box-shadow: 0 2px 8px rgba(59,130,246,.45); }
+    .btn { border: 1px solid var(--line); background: var(--inset); padding: 8px 14px; border-radius: 10px; font-size: .82rem; font-weight: 700; transition: .15s; }
+    .btn:hover:not(:disabled) { border-color: var(--sky); }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    .btn.primary { background: linear-gradient(135deg, var(--blue), #2563eb); border-color: transparent; color: #fff; }
+    .btn.danger { background: var(--red); border-color: transparent; color: #fff; }
+    .switch { display: inline-flex; align-items: center; gap: 8px; font-size: .8rem; color: var(--muted); cursor: pointer; user-select: none; }
+    .switch input { accent-color: var(--amber); width: 16px; height: 16px; }
+
+    /* ---------------------------------------------------------------- main grid */
+    .grid { display: grid; grid-template-columns: 5fr 7fr; gap: 20px; margin-top: 20px; align-items: start; }
+
+    /* traffic */
+    .traffic-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+    .traffic-head .big { font-size: 1.7rem; font-weight: 800; letter-spacing: -.02em; }
+    .traffic-head .lbl { font-size: .74rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; display: block; }
+    .bar { height: 30px; border-radius: 9px; overflow: hidden; display: flex; background: var(--inset); border: 1px solid var(--line); }
+    .bar > div { display: flex; align-items: center; justify-content: center; font-size: .75rem; font-weight: 800; transition: width .6s cubic-bezier(.4,0,.2,1); white-space: nowrap; overflow: hidden; }
+    .bar .v1 { background: linear-gradient(90deg, #2563eb, var(--blue)); }
+    .bar .v2 { background: linear-gradient(90deg, #7c3aed, var(--purple)); color: #1b1237; }
+    .steps { display: flex; justify-content: space-between; font-size: .66rem; color: var(--muted); margin-top: 5px; padding: 0 2px; }
+
+    /* kpi tiles */
+    .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
+    .kpi { background: var(--inset); border: 1px solid var(--line); border-radius: 12px; padding: 12px; position: relative; overflow: hidden; }
+    .kpi::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--muted); }
+    .kpi.ok::before { background: var(--teal); }
+    .kpi.warn::before { background: var(--amber); }
+    .kpi.bad::before { background: var(--red); }
+    .kpi .name { font-size: .68rem; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 700; }
+    .kpi .val { font-size: 1.45rem; font-weight: 800; letter-spacing: -.02em; margin-top: 2px; }
+    .kpi .val small { font-size: .72rem; color: var(--muted); font-weight: 600; margin-left: 3px; }
+    .kpi .slo { font-size: .66rem; color: var(--muted); }
+    .kpi svg { width: 100%; height: 30px; margin-top: 6px; display: block; }
+    .kpi.ok .val { color: var(--teal); }
+    .kpi.warn .val { color: var(--amber); }
+    .kpi.bad .val { color: var(--red); }
+    .kpi.none .val { color: var(--muted); font-size: 1rem; padding: 6px 0; }
+    .nodata { display: inline-block; font-size: .64rem; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: repeating-linear-gradient(45deg, rgba(245,158,11,.22), rgba(245,158,11,.22) 6px, rgba(245,158,11,.1) 6px, rgba(245,158,11,.1) 12px); color: var(--amber); }
+
+    /* logs */
+    .logs { background: #070d1b; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-family: var(--mono); font-size: .74rem; max-height: 190px; overflow: auto; margin-top: 16px; }
+    .logs div { white-space: pre-wrap; word-break: break-word; color: #b8c4e0; }
+    .logs .w { color: var(--amber); }
+    .logs .e { color: #fca5a5; }
+    .logs .t { color: #fda4af; }
+    .logs .i { color: #8fa3c8; }
+
+    /* ---------------------------------------------------------------- agents */
+    .tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .tab { padding: 4px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--inset); font-size: .74rem; font-weight: 700; color: var(--muted); }
+    .tab.active { background: var(--blue); color: #fff; border-color: transparent; }
+    .intents { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 14px; min-height: 28px; }
+    .intents .arrow { color: var(--muted); font-size: .8rem; }
+    .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: .72rem; font-weight: 800; letter-spacing: .03em; background: rgba(141,156,187,.15); color: var(--muted); border: 1px solid transparent; }
+    .pill.PROCEED, .pill.COMPLETE, .pill.HEALTHY { background: rgba(16,185,129,.15); color: var(--teal); }
+    .pill.PAUSE, .pill.MISSING_SIGNAL, .pill.AMBIGUOUS, .pill.medium, .pill.warn { background: rgba(245,158,11,.15); color: var(--amber); }
+    .pill.ROLLBACK, .pill.ROLLED_BACK, .pill.CRITICAL, .pill.high, .pill.critical, .pill.bad { background: rgba(239,68,68,.15); color: #fca5a5; }
+    .pill.low { background: rgba(16,185,129,.15); color: var(--teal); }
+    .pill.info { background: rgba(56,189,248,.15); color: var(--sky); }
+
+    .pipeline { display: grid; grid-template-columns: 1fr 22px 1fr 22px 1fr; align-items: stretch; }
+    .link { display: grid; place-items: center; color: var(--muted); }
+    .agent { background: var(--inset); border: 1px solid var(--line); border-top: 3px solid var(--ac); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; transition: box-shadow .25s, opacity .25s; }
+    .agent.idle { opacity: .6; }
+    .agent.active { box-shadow: 0 0 0 1px var(--ac), 0 8px 24px color-mix(in srgb, var(--ac) 25%, transparent); }
+    .agent .who { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: .86rem; }
+    .avatar { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-size: .75rem; font-weight: 800; background: color-mix(in srgb, var(--ac) 25%, transparent); color: var(--ac); flex: none; }
+    .agent .theory { font-size: .66rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+    .agent .out { font-size: .76rem; color: #c3cfe8; word-break: break-word; }
+    .agent .pills { display: flex; flex-wrap: wrap; gap: 5px; }
+
+    .timeline { margin-top: 16px; }
+    .phase { display: flex; align-items: center; gap: 10px; margin: 12px 0 6px; font-size: .66rem; letter-spacing: .12em; font-weight: 800; color: var(--muted); }
+    .phase::after { content: ""; height: 1px; flex: 1; background: var(--line); }
+    .msg { display: flex; gap: 9px; margin: 6px 0; }
+    .msg .avatar { width: 28px; height: 28px; }
+    .bubble { background: var(--inset); border: 1px solid var(--line); border-radius: 4px 12px 12px 12px; padding: 7px 11px; font-size: .78rem; min-width: 0; }
+    .bubble .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: .68rem; color: var(--muted); margin-bottom: 2px; }
+    .bubble .meta b { color: var(--ac); }
+    .bubble .txt { word-break: break-word; }
+    .empty { color: var(--muted); font-size: .84rem; padding: 26px 8px; text-align: center; border: 1px dashed var(--line); border-radius: 12px; }
+
+    details.term { margin-top: 14px; }
+    details.term summary { cursor: pointer; font-size: .76rem; color: var(--muted); font-weight: 700; }
+    details.term pre { margin-top: 8px; background: #050a16; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-family: var(--mono); font-size: .72rem; color: #9be7c4; max-height: 240px; overflow: auto; white-space: pre-wrap; }
+
+    /* ---------------------------------------------------------------- modal */
+    .backdrop { position: fixed; inset: 0; background: rgba(3,7,18,.78); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 50; }
+    .backdrop.open { display: flex; }
+    .modal { width: min(720px, 100%); background: linear-gradient(180deg, #1c1f35, #131a2e); border: 1px solid rgba(239,68,68,.6); border-radius: 16px; box-shadow: 0 0 0 4px rgba(239,68,68,.12), 0 30px 70px rgba(0,0,0,.6); padding: 22px; animation: pop .22s ease-out; }
+    @keyframes pop { from { transform: translateY(10px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
+    .modal-head { display: flex; gap: 14px; align-items: center; }
+    .alert-ico { width: 46px; height: 46px; border-radius: 13px; background: rgba(239,68,68,.16); display: grid; place-items: center; flex: none; }
+    .alert-ico svg { width: 26px; height: 26px; }
+    .modal h2 { font-size: 1.1rem; color: #fecaca; }
+    .modal .reason { color: var(--muted); font-size: .86rem; margin-top: 2px; }
+    .steps-list { margin: 16px 0; display: flex; flex-direction: column; gap: 8px; }
+    .cmd { display: flex; align-items: center; gap: 10px; background: #070d1b; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+    .cmd .n { width: 22px; height: 22px; border-radius: 6px; background: rgba(239,68,68,.16); color: #fca5a5; font-size: .72rem; font-weight: 800; display: grid; place-items: center; flex: none; }
+    .cmd .body { min-width: 0; flex: 1; }
+    .cmd code { font-family: var(--mono); font-size: .78rem; color: #fecaca; display: block; overflow-x: auto; white-space: nowrap; }
+    .cmd .note { font-size: .7rem; color: var(--muted); }
+    .cmd button { border: 1px solid var(--line); background: var(--inset); border-radius: 8px; padding: 4px 9px; font-size: .72rem; font-weight: 700; }
+    .cmd button:hover { border-color: var(--sky); }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+
+    /* toast */
+    .toast { position: fixed; right: 20px; bottom: 20px; background: var(--card-2); border: 1px solid var(--line); border-left: 4px solid var(--sky); padding: 10px 16px; border-radius: 10px; box-shadow: var(--shadow); font-size: .84rem; opacity: 0; transform: translateY(10px); transition: .25s; pointer-events: none; z-index: 60; max-width: 360px; }
+    .toast.show { opacity: 1; transform: none; }
+    .toast.err { border-left-color: var(--red); }
+
+    /* ---------------------------------------------------------------- responsive */
+    @media (max-width: 1100px) { .scenarios { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+    @media (max-width: 680px) {
+      .scenarios { grid-template-columns: 1fr 1fr; }
+      .kpis { grid-template-columns: 1fr; }
+      .pipeline { grid-template-columns: 1fr; gap: 8px; }
+      .link { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  </style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 4v6c0 5-3.4 8.7-8 10-4.6-1.3-8-5-8-10V6z"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>
+      </div>
+      <div>
+        <h1>Release Health Control Center</h1>
+        <div class="subtitle">Monitor &rarr; Investigator &rarr; Commander &middot; SWE412 multi-agent canary rollout &middot; staging only</div>
+      </div>
+    </div>
+    <div class="chips">
+      <span class="chip" id="chip-conn"><span class="dot"></span><span id="conn-text">Connecting&hellip;</span></span>
+      <span class="chip" id="chip-health"><span class="dot"></span><span id="health-text">/healthz</span></span>
+      <span class="chip"><span class="dot" style="background:var(--purple)"></span>v2 mode: <b id="mode-text">&mdash;</b></span>
+    </div>
+  </header>
+
+  <!-- ===================================================== scenario playground -->
+  <section class="card pad" aria-label="Scenario playground">
+    <div class="section-title"><h2>Scenario playground</h2><span class="subtitle">One click injects the fault and runs the agents</span></div>
+    <div class="scenarios" id="scenarios"></div>
+
+    <div class="manual">
+      <div><label class="cap">Fault injector</label>
+        <span class="seg" id="mode-seg"></span></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <button class="btn primary" id="btn-tick">&#9654; Run +1 tick</button>
+        <button class="btn" id="btn-reset" title="Start a fresh Commander (forget past rollbacks) and run one tick">&#8635; Reset agents &amp; run 1 tick</button>
+        <label class="switch"><input type="checkbox" id="chk-fail" /> Simulate a failed rollback</label>
+      </div>
+    </div>
+  </section>
+
+  <div class="grid">
+    <!-- ===================================================== environment -->
+    <section class="card pad" aria-label="Live environment">
+      <div class="section-title"><h2>Live environment</h2><span class="subtitle" id="last-poll">polling every 2 s</span></div>
+
+      <div class="traffic-head">
+        <div><span class="lbl">Stable &middot; v1</span><span class="big" id="v1-pct">90%</span></div>
+        <div style="text-align:right"><span class="lbl">Canary &middot; v2</span><span class="big" id="v2-pct" style="color:var(--purple)">10%</span></div>
+      </div>
+      <div class="bar" role="img" aria-label="Traffic split"><div class="v1" id="bar-v1" style="width:90%">v1</div><div class="v2" id="bar-v2" style="width:10%">v2</div></div>
+      <div class="steps"><span>0%</span><span>canary steps: 10 &middot; 25 &middot; 50 &middot; 100</span><span>100%</span></div>
+
+      <div class="kpis">
+        <div class="kpi none" id="kpi-lat"><div class="name">p95 latency</div><div class="val">&mdash;</div><div class="slo">SLO &lt; 300 ms</div><svg viewBox="0 0 120 30" preserveAspectRatio="none"></svg></div>
+        <div class="kpi none" id="kpi-err"><div class="name">5xx error rate</div><div class="val">&mdash;</div><div class="slo">SLO &lt; 1% &middot; reflex &gt; 5%</div><svg viewBox="0 0 120 30" preserveAspectRatio="none"></svg></div>
+        <div class="kpi none" id="kpi-rps"><div class="name">Requests / s</div><div class="val">&mdash;</div><div class="slo">traffic to v2</div><svg viewBox="0 0 120 30" preserveAspectRatio="none"></svg></div>
+      </div>
+
+      <div class="section-title" style="margin:18px 0 0"><h2>Service logs</h2></div>
+      <div class="logs" id="logs"><div class="i">Loading&hellip;</div></div>
+    </section>
+
+    <!-- ===================================================== agents -->
+    <section class="card pad" aria-label="Agent reasoning">
+      <div class="section-title"><h2>Agent reasoning</h2><div class="tabs" id="tabs"></div></div>
+      <div class="intents" id="intents"><span class="subtitle">Pick a scenario to watch the agents work.</span></div>
+
+      <div class="pipeline">
+        <div class="agent idle" id="ag-monitor" style="--ac:var(--sky)">
+          <div class="who"><span class="avatar">M</span>Monitor</div>
+          <div class="theory">Subsumption reflex</div>
+          <div class="pills" id="ag-monitor-pills"></div>
+          <div class="out" id="ag-monitor-out">Waiting for the first cycle.</div>
+        </div>
+        <div class="link">&rsaquo;</div>
+        <div class="agent idle" id="ag-investigator" style="--ac:var(--amber)">
+          <div class="who"><span class="avatar">I</span>Investigator</div>
+          <div class="theory">Agentic AI &middot; LLM + RAG</div>
+          <div class="pills" id="ag-investigator-pills"></div>
+          <div class="out" id="ag-investigator-out">Called only for ambiguous degradation.</div>
+        </div>
+        <div class="link">&rsaquo;</div>
+        <div class="agent idle" id="ag-commander" style="--ac:var(--purple)">
+          <div class="who"><span class="avatar">C</span>Commander</div>
+          <div class="theory">BDI &middot; actuation &middot; fallback</div>
+          <div class="pills" id="ag-commander-pills"></div>
+          <div class="out" id="ag-commander-out">Decides and acts on the traffic split.</div>
+        </div>
+      </div>
+
+      <div class="timeline">
+        <div class="section-title" style="margin-bottom:0"><h2>Inter-agent messages</h2></div>
+        <div id="timeline"><div class="empty">No messages yet.</div></div>
+      </div>
+
+      <details class="term"><summary>Raw terminal log</summary><pre id="terminal">No run yet.</pre></details>
+    </section>
+  </div>
+</div>
+
+<!-- ===================================================== human escalation modal -->
+<div class="backdrop" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="alert-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg></div>
+      <div><h2 id="modal-title">Human intervention required</h2><div class="reason" id="modal-reason"></div></div>
+    </div>
+    <div class="steps-list" id="modal-cmds"></div>
+    <div class="modal-actions">
+      <button class="btn" id="btn-copy-all">Copy all commands</button>
+      <button class="btn danger" id="btn-ack">Acknowledge &amp; dismiss</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+/* =====================================================================
+   Helpers
+   ===================================================================== */
+const $ = (id) => document.getElementById(id);
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function pill(text, cls) { return el("span", "pill " + (cls || ""), text); }
+let toastTimer;
+function toast(msg, isErr) { const t = $("toast"); t.textContent = msg; t.className = "toast show" + (isErr ? " err" : ""); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 3200); }
+
+const AGENT_COLOR = { Monitor: "var(--sky)", Investigator: "var(--amber)", Commander: "var(--purple)", Cluster: "var(--muted)", "(self)": "var(--purple)" };
+const MODES = ["healthy", "warning", "degraded", "crashing", "incomplete_metrics"];
+
+/* =====================================================================
+   Scenario definitions (mirror simulator/run_scenarios.py)
+   ===================================================================== */
+const SCENARIOS = [
+  { n: 1, color: "#10b981", title: "Healthy canary", desc: "v2 is healthy. Traffic grows 10 → 25 → 50 → 100%.", expect: "PROCEED ×3 → COMPLETE", mode: "healthy",
+    payload: { reset: true, ticks: 4 },
+    check: (d) => d.intentions.join(",") === "PROCEED,PROCEED,PROCEED,COMPLETE" },
+  { n: 2, color: "#94a3b8", title: "Missing metrics", desc: "Prometheus goes silent. Partial observability: hold, don't guess.", expect: "PAUSE", mode: "incomplete_metrics",
+    payload: { reset: true, ticks: 1 },
+    check: (d) => d.intentions.join(",") === "PAUSE" },
+  { n: 3, color: "#ef4444", title: "Critical crash", desc: "CrashLoopBackOff. Reflex rolls back, then the commitment persists.", expect: "ROLLBACK → ROLLED_BACK", mode: "crashing",
+    payload: { reset: true, ticks: 1, post_tick_healthy: true },
+    check: (d) => d.intentions.join(",") === "ROLLBACK,ROLLED_BACK" },
+  { n: 4, color: "#f97316", title: "Slow + failed rollback", desc: "DB timeout trace. LLM diagnosis, rollback fails, human gets the runbook.", expect: "ROLLBACK + human alert", mode: "degraded",
+    payload: { reset: true, ticks: 1, simulate_rollback_failure: true },
+    check: (d) => d.intentions.join(",") === "ROLLBACK" && !!d.ticks[0].escalation },
+  { n: 5, color: "#eab308", title: "Mild SLO warning", desc: "Slightly over SLO, warnings only. Investigator: medium severity.", expect: "PAUSE", mode: "warning",
+    payload: { reset: true, ticks: 1 },
+    check: (d) => d.intentions.join(",") === "PAUSE" && d.ticks[0].diagnosis && d.ticks[0].diagnosis.severity === "medium" },
+];
+
+/* =====================================================================
+   State
+   ===================================================================== */
+const S = { busy: false, run: null, selected: 0, currentMode: null, lat: [], err: [], rps: [], verdicts: {} };
+
+/* =====================================================================
+   Build static UI
+   ===================================================================== */
+function buildScenarioCards() {
+  const wrap = $("scenarios");
+  SCENARIOS.forEach((sc) => {
+    const b = el("button", "scn"); b.id = "scn-" + sc.n; b.style.setProperty("--accent", sc.color);
+    const top = el("div", "scn-top");
+    top.append(el("span", "scn-num", String(sc.n)), el("span", "spinner"));
+    const foot = el("div", "scn-foot");
+    foot.append(el("span", "expect", sc.expect), el("span", "verdict", ""));
+    b.append(top, el("h3", "", sc.title), el("p", "", sc.desc), foot);
+    b.addEventListener("click", () => runScenario(sc));
+    wrap.append(b);
+  });
+}
+function buildModeSegment() {
+  const seg = $("mode-seg");
+  MODES.forEach((m) => { const b = el("button", "", m.replace("_", " ")); b.dataset.mode = m; b.addEventListener("click", () => setMode(m)); seg.append(b); });
+}
+function setBusy(v) {
+  S.busy = v;
+  document.querySelectorAll(".scn, .seg button, #btn-tick, #btn-reset").forEach((b) => (b.disabled = v));
+}
+
+/* =====================================================================
+   Live telemetry polling
+   ===================================================================== */
+function sparkline(svg, data, slo, maxHint) {
+  svg.replaceChildren();
+  if (data.length < 2) return;
+  const max = Math.max(maxHint, ...data) * 1.05, W = 120, H = 30;
+  const pts = data.map((v, i) => `${(i / (data.length - 1)) * W},${H - (v / max) * (H - 3) - 1}`).join(" ");
+  const ns = "http://www.w3.org/2000/svg";
+  if (slo != null) { const l = document.createElementNS(ns, "line"); l.setAttribute("x1", 0); l.setAttribute("x2", W); const y = H - (slo / max) * (H - 3) - 1; l.setAttribute("y1", y); l.setAttribute("y2", y); l.setAttribute("stroke", "#8d9cbb"); l.setAttribute("stroke-dasharray", "3 3"); l.setAttribute("stroke-width", "0.8"); l.setAttribute("opacity", ".6"); svg.append(l); }
+  const p = document.createElementNS(ns, "polyline"); p.setAttribute("points", pts); p.setAttribute("fill", "none"); p.setAttribute("stroke", "#3b82f6"); p.setAttribute("stroke-width", "1.6"); p.setAttribute("stroke-linejoin", "round"); svg.append(p);
+}
+function setKpi(id, valueText, unit, cls, data, slo, maxHint) {
+  const k = $(id);
+  k.className = "kpi " + cls;
+  const v = k.querySelector(".val"); v.replaceChildren();
+  if (cls === "none") { v.append(el("span", "nodata", "NO DATA")); }
+  else { v.append(document.createTextNode(valueText)); v.append(el("small", "", unit)); }
+  sparkline(k.querySelector("svg"), data, slo, maxHint);
+}
+function push(arr, v) { arr.push(v); if (arr.length > 40) arr.shift(); }
+
+function renderLogs(text) {
+  const box = $("logs"); box.replaceChildren();
+  text.split("\n").filter((l) => l.trim()).forEach((line) => {
+    const c = /Traceback|^\s+File |^\s+raise |^\s{4}/.test(line) || /Error:|Timeout|KeyError/.test(line) ? "t"
+      : /CRITICAL|ERROR/.test(line) ? "e" : /WARNING/.test(line) ? "w" : "i";
+    box.append(el("div", c, line));
+  });
+}
+
+async function poll() {
+  try {
+    const [h, m, l, t] = await Promise.all([fetch("/healthz"), fetch("/metrics"), fetch("/logs"), fetch("/traffic")]);
+    const metrics = await m.json(), logs = await l.json(), traffic = await t.json();
+
+    $("chip-conn").className = "chip ok"; $("conn-text").textContent = "Connected";
+    $("chip-health").className = "chip " + (h.ok ? "ok" : "bad"); $("health-text").textContent = "/healthz " + h.status + (h.ok ? " OK" : " CrashLoopBackOff");
+    S.currentMode = logs.mode; $("mode-text").textContent = logs.mode;
+    document.querySelectorAll("#mode-seg button").forEach((b) => b.classList.toggle("active", b.dataset.mode === logs.mode));
+    const canRollback = logs.mode === "degraded" || logs.mode === "crashing";
+    $("chk-fail").disabled = !canRollback;
+    $("chk-fail").parentElement.style.opacity = canRollback ? "1" : "0.45";
+    $("chk-fail").parentElement.title = canRollback
+      ? "Force rollback verification to fail on the next rollback"
+      : "Only applies when v2 is degraded or crashing (modes that trigger a rollback)";
+    $("last-poll").textContent = "updated " + new Date().toLocaleTimeString();
+
+    const v1 = traffic.v1, v2 = traffic.v2;
+    $("v1-pct").textContent = v1 + "%"; $("v2-pct").textContent = v2 + "%";
+    $("bar-v1").style.width = v1 + "%"; $("bar-v1").textContent = v1 > 14 ? "v1 · " + v1 + "%" : "";
+    $("bar-v2").style.width = v2 + "%"; $("bar-v2").textContent = v2 > 14 ? "v2 · " + v2 + "%" : "";
+
+    if (metrics && typeof metrics === "object") {
+      const lat = metrics.http_p95_latency_ms, err = metrics.http_5xx_error_rate, rps = metrics.http_requests_per_second;
+      push(S.lat, lat); push(S.err, err * 100); push(S.rps, rps);
+      setKpi("kpi-lat", Math.round(lat), "ms", lat < 300 ? "ok" : lat < 600 ? "warn" : "bad", S.lat, 300, 400);
+      setKpi("kpi-err", (err * 100).toFixed(1), "%", err < 0.01 ? "ok" : err <= 0.05 ? "warn" : "bad", S.err, 1, 6);
+      setKpi("kpi-rps", rps.toFixed(0), "req/s", "ok", S.rps, null, 60);
+    } else {
+      ["kpi-lat", "kpi-err", "kpi-rps"].forEach((id) => setKpi(id, "", "", "none", [], null, 1));
+    }
+    renderLogs(logs.logs || "");
+  } catch (e) {
+    $("chip-conn").className = "chip bad"; $("conn-text").textContent = "Server offline";
+  }
+}
+
+/* =====================================================================
+   Actions
+   ===================================================================== */
+async function post(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(url + " returned " + r.status);
+  return r.json();
+}
+async function setMode(mode, quiet) {
+  try { await post("/set-mode", { mode }); if (!quiet) toast("v2 mode set to “" + mode + "” (traffic reset to 90/10)"); await poll(); }
+  catch (e) { toast(e.message, true); }
+}
+async function runOrchestrator(payload) {
+  const data = await post("/run-orchestrator", payload);
+  S.run = data; S.selected = data.ticks.length - 1;
+  renderRun(); await poll();
+  const esc = data.ticks.find((t) => t.escalation);
+  if (esc) openModal(esc.escalation);
+  return data;
+}
+async function runScenario(sc) {
+  if (S.busy) return;
+  setBusy(true); const card = $("scn-" + sc.n); card.classList.add("running");
+  try {
+    $("chk-fail").checked = !!sc.payload.simulate_rollback_failure; 
+    await setMode(sc.mode, true);
+    const data = await runOrchestrator(sc.payload);
+    const ok = sc.check(data);
+    const v = card.querySelector(".verdict"); v.textContent = ok ? "✓ as expected" : "✗ unexpected"; v.className = "verdict " + (ok ? "pass" : "fail");
+    toast("Scenario " + sc.n + " finished: " + data.intentions.join(" → "), !ok);
+  } catch (e) { toast(e.message, true); }
+  card.classList.remove("running"); setBusy(false);
+}
+async function runTick(reset) {
+  if (S.busy) return;
+  setBusy(true);
+  try { const d = await runOrchestrator({ reset, ticks: 1, simulate_rollback_failure: !$("chk-fail").disabled && $("chk-fail").checked }); toast("Tick finished: " + d.intentions.join(" → ")); }
+  catch (e) { toast(e.message, true); }
+  setBusy(false);
+}
+
+/* =====================================================================
+   Rendering the agent run
+   ===================================================================== */
+function renderRun() {
+  const run = S.run; if (!run) return;
+  // intentions strip
+  const strip = $("intents"); strip.replaceChildren();
+  run.intentions.forEach((i, idx) => { if (idx) strip.append(el("span", "arrow", "→")); strip.append(pill(i, i)); });
+  // tabs
+  const tabs = $("tabs"); tabs.replaceChildren();
+  if (run.ticks.length > 1) run.ticks.forEach((_, i) => { const b = el("button", "tab" + (i === S.selected ? " active" : ""), "Tick " + (i + 1)); b.addEventListener("click", () => { S.selected = i; renderRun(); }); tabs.append(b); });
+
+  const tick = run.ticks[S.selected];
+  const obs = tick.observation, dx = tick.diagnosis;
+
+  // Monitor
+  $("ag-monitor").className = "agent active";
+  const mp = $("ag-monitor-pills"); mp.replaceChildren(pill(obs.status, obs.status)); if (obs.reflex_action) mp.append(pill("REFLEX → " + obs.reflex_action, "ROLLBACK"));
+  $("ag-monitor-out").textContent = obs.reason;
+  // Investigator
+  const ip = $("ag-investigator-pills"); ip.replaceChildren();
+  if (dx) { $("ag-investigator").className = "agent active"; ip.append(pill("severity: " + dx.severity, dx.severity), pill(dx.source, "info")); $("ag-investigator-out").textContent = dx.root_cause + ". " + dx.rationale; }
+  else { $("ag-investigator").className = "agent idle"; ip.append(pill(obs.reflex_action ? "SKIPPED" : "NOT NEEDED", "")); $("ag-investigator-out").textContent = obs.reflex_action ? "The Monitor's reflex overrode deliberation: no time for an LLM." : "Metrics did not look ambiguous."; }
+  // Commander
+  $("ag-commander").className = "agent active";
+  const cp = $("ag-commander-pills"); cp.replaceChildren(pill(tick.intention, tick.intention), pill(tick.verified ? "verified ✓" : "verification FAILED", tick.verified ? "HEALTHY" : "CRITICAL"));
+  const cm = tick.messages.find((m) => m.sender === "Commander" && m.receiver === "(self)" && m.text.startsWith("BDI"));
+  $("ag-commander-out").textContent = (cm ? cm.text.replace("BDI intention = " + tick.intention, "").replace(/^\s*\(|\)\s*$/g, "") : "") + " · traffic now v1 " + tick.traffic.v1 + "% / v2 " + tick.traffic.v2 + "%";
+
+  // message timeline
+  const tl = $("timeline"); tl.replaceChildren();
+  let phase = "";
+  tick.messages.forEach((m) => {
+    if (m.phase !== phase) { phase = m.phase; tl.append(el("div", "phase", phase)); }
+    const row = el("div", "msg"); row.style.setProperty("--ac", AGENT_COLOR[m.sender] || "var(--muted)");
+    const av = el("span", "avatar", m.sender[0]); av.style.setProperty("--ac", AGENT_COLOR[m.sender] || "var(--muted)");
+    const bub = el("div", "bubble"); const meta = el("div", "meta");
+    const who = el("b", "", m.sender); who.style.color = AGENT_COLOR[m.sender];
+    meta.append(who, document.createTextNode("→ " + m.receiver));
+    if (m.performative) meta.append(pill(m.performative, "info"));
+    bub.append(meta, el("div", "txt", m.text)); row.append(av, bub); tl.append(row);
+  });
+  $("terminal").textContent = run.output;
+}
+
+/* =====================================================================
+   Human escalation modal
+   ===================================================================== */
+let lastCmds = [];
+function openModal(esc) {
+  $("modal-title").textContent = esc.title; $("modal-reason").textContent = esc.reason + " Run these commands (staging only):";
+  const list = $("modal-cmds"); list.replaceChildren(); lastCmds = esc.commands.map((c) => c.cmd);
+  esc.commands.forEach((c, i) => {
+    const row = el("div", "cmd"); const body = el("div", "body"); body.append(el("code", "", c.cmd), el("div", "note", c.note));
+    const cp = el("button", "", "Copy"); cp.addEventListener("click", () => copy(c.cmd, cp));
+    row.append(el("span", "n", String(i + 1)), body, cp); list.append(row);
+  });
+  $("modal").classList.add("open"); $("btn-ack").focus();
+}
+function closeModal() { $("modal").classList.remove("open"); }
+async function copy(text, btn) {
+  try { await navigator.clipboard.writeText(text); const o = btn.textContent; btn.textContent = "Copied ✓"; setTimeout(() => (btn.textContent = o), 1500); }
+  catch (e) { toast("Clipboard not available in this browser context", true); }
+}
+
+/* =====================================================================
+   Wire up
+   ===================================================================== */
+buildScenarioCards(); buildModeSegment();
+$("btn-tick").addEventListener("click", () => runTick(false));
+$("btn-reset").addEventListener("click", () => runTick(true));
+$("btn-ack").addEventListener("click", closeModal);
+$("btn-copy-all").addEventListener("click", (e) => copy(lastCmds.join("\n"), e.target));
+$("modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeModal(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
+poll(); setInterval(poll, 2000);
+</script>
+</body>
+</html>
