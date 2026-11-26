@@ -39,44 +39,67 @@ class Orchestrator:
         self.commander = CommanderAgent(simulate_rollback_failure, base_url=base_url)
 
     def run_cycle(self) -> dict:
-        """Run one full cycle and return a summary dict (used by the simulator)."""
+        """Run one full cycle and return a summary dict (used by the simulator & dashboard)."""
+        messages = []
+        phase = "OBSERVE"
+
+        def record(sender: str, receiver: str, text: str, performative: str = "") -> None:
+            say(sender, receiver, text, performative)
+            messages.append({
+                "phase": phase,
+                "sender": sender,
+                "receiver": receiver,
+                "performative": performative,
+                "text": text,
+            })
+
         # ---- 1. OBSERVE: the Monitor polls the service (subsumption layers) ----
         print("  -- OBSERVE --")
         obs = self.monitor.observe()
-        say("Monitor", "Commander", f"{obs['status']}: {obs['reason']}", obs.get("performative", ""))
+        record("Monitor", "Commander", f"{obs['status']}: {obs['reason']}", obs.get("performative", ""))
 
         # ---- 2. REASON ----
+        phase = "REASON"
         print("  -- REASON --")
         diagnosis = None
         if obs["reflex_action"]:
             # Subsumption: the reflex overrides everything, so we skip slow LLM reasoning.
-            say("Monitor", "Investigator", "SKIPPED (safety reflex overrides deliberation)")
+            record("Monitor", "Investigator", "SKIPPED (safety reflex overrides deliberation)")
         elif obs["needs_investigation"]:
-            say("Monitor", "Investigator", "ambiguous degradation, please diagnose the logs", "request")
+            record("Monitor", "Investigator", "ambiguous degradation, please diagnose the logs", "request")
             diagnosis = self.investigator.diagnose(obs)
             perf = diagnosis.get("performative", "")
-            say("Investigator", "Commander",
-                f"[{diagnosis['source']}] severity={diagnosis['severity']} | {diagnosis['root_cause']}", perf)
-            say("Investigator", "Commander", f"rationale: {diagnosis['rationale']}", perf)
+            record("Investigator", "Commander",
+                   f"[{diagnosis['source']}] severity={diagnosis['severity']} | {diagnosis['root_cause']}", perf)
+            record("Investigator", "Commander", f"rationale: {diagnosis['rationale']}", perf)
         else:
-            say("Monitor", "Investigator", "not needed")
+            record("Monitor", "Investigator", "not needed")
 
         self.commander.update_beliefs(obs, diagnosis)
         intention = self.commander.deliberate()
-        say("Commander", "(self)", f"BDI intention = {intention}  ({self.commander.reason})")
+        record("Commander", "(self)", f"BDI intention = {intention}  ({self.commander.reason})")
 
         # ---- 3. ACT ----
+        phase = "ACT"
         print("  -- ACT --")
         what = self.commander.act(intention)
-        say("Commander", "Cluster", what, ACL_ACTUATION["performative"])
+        record("Commander", "Cluster", what, ACL_ACTUATION["performative"])
 
         # ---- 4. REFLECT ----
+        phase = "REFLECT"
         print("  -- REFLECT --")
         verified = self.commander.verify()
-        say("Commander", "(self)", "verification " + ("PASSED" if verified else "FAILED"))
+        record("Commander", "(self)", "verification " + ("PASSED" if verified else "FAILED"))
 
-        return {"observation": obs, "diagnosis": diagnosis, "intention": intention,
-                "verified": verified, "traffic": dict(self.commander.beliefs["traffic"])}
+        return {
+            "observation": obs,
+            "diagnosis": diagnosis,
+            "intention": intention,
+            "verified": verified,
+            "traffic": dict(self.commander.beliefs["traffic"]),
+            "messages": messages,
+            "escalation": self.commander.escalation,
+        }
 
 
 if __name__ == "__main__":
